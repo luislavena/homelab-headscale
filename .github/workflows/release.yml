@@ -33,9 +33,22 @@ jobs:
         id: version
         run: echo "version-tag=${{ steps.changie.outputs.output }}" >> "$GITHUB_OUTPUT"
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # test/run.sh needs the tags to build the previous release
+          fetch-depth: 0
+
+      - name: Run end-to-end and upgrade test
+        # the new tag does not exist yet, so this is the previous release
+        run: test/run.sh "$(git describe --tags --abbrev=0)"
+
   build-container:
     runs-on: ubuntu-latest
-    needs: setup
+    needs: [setup, test]
     permissions:
       # allow Depot to connect with GitHub via OIDC
       id-token: write

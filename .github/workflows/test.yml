@@ -1,0 +1,17 @@
+name: Test
+
+on:
+  pull_request:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # test/run.sh builds main to test the upgrade
+          fetch-depth: 0
+
+      - name: Run end-to-end and upgrade test
+        run: test/run.sh origin/main
