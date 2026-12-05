@@ -45,21 +45,27 @@ wait_for() {
 	done
 }
 
-nodes_online() { [ "$(hs nodes list -o json | grep -c '"online": true')" -eq "$1" ]; }
+# 0.29 prints "online", 0.30 prints "connectedToControl"
+nodes_online() { [ "$(hs nodes list -o json | grep -cE '"(online|connectedToControl)": ?true')" -eq "$1" ]; }
 
 start_server() {
 	docker compose up -d server >/dev/null 2>&1
-	wait_for "server health" hs health
+	# both CLIs have `nodes list`; `health` moved to `debug health` in 0.30
+	wait_for "server health" hs nodes list
 	log "Server running $(hs version | head -1)"
 	if docker compose logs server | grep -qE ' (ERR|FTL) |panic'; then
 		fail "errors in server logs"
 	fi
 }
 
-# key [extra flags...]: print a new pre-auth key for user 1
+# key [extra flags...]: print a new pre-auth key for alice
 key() {
-	hs preauthkeys create --user 1 --expiration 1h -o json "$@" |
-		sed -n 's/.*"key": "\(.*\)".*/\1/p'
+	# 0.30 removed `preauthkeys` with no deprecation period
+	if hs preauthkeys --help >/dev/null 2>&1; then
+		hs preauthkeys create --user 1 --expiration 1h -o json "$@"
+	else
+		hs auth keys create alice --expiry 1h -o json "$@"
+	fi | sed -n 's/.*"key": *"\([^"]*\)".*/\1/p'
 }
 
 check_mesh() {
@@ -78,12 +84,17 @@ check_mesh() {
 	done
 }
 
-# snapshot <file>: fields that must survive an upgrade
+# snapshot <file>: values that must survive an upgrade. 0.30 renamed the
+# JSON keys and made IDs strings, so compare names, keys and IPs only.
 snapshot() {
 	{
-		hs users list -o json | grep -E '"(id|name)"'
-		hs nodes list -o json | grep -E '"(id|name|machine_key|node_key)"|"(100\.|fd7a)'
-	} >"$1"
+		hs users list -o json | grep -o '"alice"'
+		hs nodes list -o json |
+			grep -oE 'mkey:[0-9a-f]+|nodekey:[0-9a-f]+|100\.[0-9.]+|fd7a:[0-9a-f:]+'
+	} | sort -u >"$1"
+	# alice, plus a machine key, node key, IPv4 and IPv6 for each node
+	n=$(wc -l <"$1" | tr -d ' ')
+	[ "$n" -eq 9 ] || fail "snapshot has $n values, want 9"
 }
 
 trap cleanup EXIT
