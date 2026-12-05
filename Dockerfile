@@ -53,33 +53,11 @@ RUN --mount=type=tmpfs,target=/tmp \
 
 # ---
 # headscale
-RUN --mount=type=cache,target=/var/cache/apk \
-    --mount=type=tmpfs,target=/tmp \
-    set -eux; \
+# preview: binary from upstream main until 0.30.0 is released
+COPY --from=ghcr.io/juanfont/headscale:main-9597398@sha256:afa1140887d5d7e1b769fe32cbb7d4047f24160b0110dc5b2d0489c3b901c751 \
+    /ko-app/headscale /usr/local/bin/headscale
+RUN set -eux; \
     mkdir -p /app; \
-    cd /tmp; \
-    # Headscale
-    { \
-        export HEADSCALE_VERSION=0.29.8; \
-        case "$(arch)" in \
-        x86_64) \
-            export \
-                HEADSCALE_ARCH=amd64 \
-                HEADSCALE_SHA256=4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b \
-            ; \
-            ;; \
-        aarch64) \
-            export \
-                HEADSCALE_ARCH=arm64 \
-                HEADSCALE_SHA256=0b02e6f23e0fc3cbe679f9fd3abf9933f6c579e1cb7fca94e2d921d15948b755 \
-            ; \
-            ;; \
-        esac; \
-        wget -q -O headscale https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_${HEADSCALE_ARCH}; \
-        echo "${HEADSCALE_SHA256} *headscale" | sha256sum -c - >/dev/null 2>&1; \
-        chmod +x headscale; \
-        mv headscale /usr/local/bin/; \
-    }; \
     # smoke test
     [ "$(command -v headscale)" = '/usr/local/bin/headscale' ]; \
     headscale version

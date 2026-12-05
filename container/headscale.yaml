@@ -29,9 +29,15 @@ database:
   sqlite:
     path: /app/data/headscale.db
 
-# TLS
-tls_cert_path: ""
-tls_key_path: ""
+# Headscale reads every setting from HEADSCALE_* environment variables
+# too: the key path in upper case, with `_` for `.`. Use them for
+# settings that change per deployment, such as node certificates:
+#
+#   HEADSCALE_DNS_CERTIFICATES_ENABLED=true
+#   HEADSCALE_DNS_CHALLENGE_PROVIDER_NAME=cloudflare
+#   HEADSCALE_DNS_CHALLENGE_PROVIDER_API_TOKEN=file:/run/secrets/cf-token
+#
+# A `file:<path>` value reads the setting from that file.
 
 log:
   format: text
