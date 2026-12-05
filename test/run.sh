@@ -131,6 +131,8 @@ export SERVER_CERT SERVER_KEY
 
 log "Building image from working tree"
 docker build -q -t headscale-test:current "$ROOT" >/dev/null
+# `up` reuses an old image, so a changed test/dns would go unnoticed
+docker compose build -q dns >/dev/null 2>&1 || fail "could not build the dns image"
 if [ -n "$FROM_REF" ]; then
 	log "Building image from $FROM_REF"
 	git -C "$ROOT" archive "$FROM_REF" | docker build -q -t headscale-test:base - >/dev/null
@@ -168,6 +170,7 @@ check_cert
 
 log "Joining node3 with a new ephemeral key"
 TS_AUTHKEY_LATE=$(key --ephemeral)
+[ -n "$TS_AUTHKEY_LATE" ] || fail "could not create ephemeral key"
 docker compose up -d node3 >/dev/null 2>&1
 wait_for "node3 online" nodes_online 3
 wait_for "tailscale ping node3 -> node1" docker compose exec -T node3 tailscale ping -c 1 node1
