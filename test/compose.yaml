@@ -7,7 +7,11 @@ services:
   server:
     image: ${SERVER_IMAGE:-headscale-test:current}
     environment:
-      - HEADSCALE_SERVER_URL=http://server:8080
+      # HTTPS, because Tailscale dials TLS for a request right after
+      # another one (Eg. `tailscale cert`)
+      - HEADSCALE_SERVER_URL=https://server:8080
+      - HEADSCALE_TLS_CERT_PATH=/etc/headscale/tls/cert.pem
+      - HEADSCALE_TLS_KEY_PATH=/etc/headscale/tls/key.pem
       - HEADSCALE_BASE_DOMAIN=tn.example.test
       - REPLICA1_BUCKET=replica1
       - REPLICA1_ENDPOINT=http://minio:9000
@@ -19,11 +23,28 @@ services:
       - REPLICA2_REGION=auto
       - REPLICA2_ACCESS_KEY_ID=keyid
       - REPLICA2_SECRET_ACCESS_KEY=secretkey
+      # node certificates through the local DNS server (0.30 and later)
+      - HEADSCALE_DNS_CERTIFICATES_ENABLED=true
+      - HEADSCALE_DNS_CHALLENGE_PROVIDER_NAME=rfc2136
+      - HEADSCALE_DNS_CHALLENGE_PROVIDER_SERVER=dns:53
+      - HEADSCALE_DNS_CHALLENGE_PROVIDER_KEY_NAME=headscale.
+      - HEADSCALE_DNS_CHALLENGE_PROVIDER_KEY_ALG=hmac-sha256.
+      # test fixture, also in dns/named.conf
+      - HEADSCALE_DNS_CHALLENGE_PROVIDER_KEY=aGVhZHNjYWxlLWUyZS10ZXN0LXRzaWcta2V5
+      - HEADSCALE_DNS_CHALLENGE_PROPAGATION_TIMEOUT=0s
     volumes:
       - headscale:/app/data
       - ./policy.json:/etc/headscale/policy.json:ro
+    configs:
+      - source: server-cert
+        target: /etc/headscale/tls/cert.pem
+      - source: server-key
+        target: /etc/headscale/tls/key.pem
+        mode: 0444
     depends_on:
       minio:
+        condition: service_healthy
+      dns:
         condition: service_healthy
 
   minio:
@@ -38,6 +59,48 @@ services:
       interval: 2s
       retries: 30
 
+  dns:
+    build:
+      context: ./dns
+      dockerfile_inline: |
+        FROM registry.docker.com/library/alpine:3.24.1
+        RUN apk add --no-cache bind bind-tools
+        COPY named.conf tn.example.test.zone /etc/bind/
+        # named writes the zone journal next to the zone file
+        CMD install -o named -g named -m 644 /etc/bind/tn.example.test.zone /var/bind/ && \
+            exec named -g -u named -c /etc/bind/named.conf
+    healthcheck:
+      test: ["CMD-SHELL", "dig +short @127.0.0.1 tn.example.test SOA | grep -q ns"]
+      interval: 2s
+      retries: 30
+
+  # Let's Encrypt's test CA (v2.10.3), as used by upstream's cert test
+  pebble:
+    image: ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    command: -config test/config/pebble-config.json -dnsserver dns:53
+    environment:
+      - PEBBLE_VA_NOSLEEP=1
+      - PEBBLE_WFE_NONCEREJECT=0
+    volumes:
+      # an empty named volume gets the image's files, so nodes can read
+      # the root of Pebble's own HTTPS certificate
+      - pebble-ca:/test/certs
+    depends_on:
+      dns:
+        condition: service_healthy
+
+  acme:
+    image: registry.docker.com/library/nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    volumes:
+      - ./acme.conf:/etc/nginx/conf.d/default.conf:ro
+    configs:
+      - source: server-cert
+        target: /etc/nginx/tls/cert.pem
+      - source: server-key
+        target: /etc/nginx/tls/key.pem
+        mode: 0444
+    depends_on: [pebble]
+
   node1: &node
     image: tailscale/tailscale:stable
     hostname: node1
@@ -48,16 +111,24 @@ services:
       - TS_USERSPACE=false
       - TS_AUTH_ONCE=true
       - TS_AUTHKEY=${TS_AUTHKEY:-}
-      - TS_EXTRA_ARGS=--login-server=http://server:8080 --ssh
+      - TS_EXTRA_ARGS=--login-server=https://server:8080 --ssh
+      - TS_DEBUG_ACME_DIRECTORY_URL=https://acme/dir
+      # system roots plus Pebble's root and the server certificate
+      - SSL_CERT_DIR=/etc/ssl/certs:/pebble-ca:/server-ca
+    configs:
+      - source: server-cert
+        target: /server-ca/server.pem
     volumes:
       - node1:/var/lib/tailscale
-    depends_on: [server]
+      - pebble-ca:/pebble-ca:ro
+    depends_on: [server, acme]
 
   node2:
     <<: *node
     hostname: node2
     volumes:
       - node2:/var/lib/tailscale
+      - pebble-ca:/pebble-ca:ro
 
   # joins after the upgrade, with a key created by the new version
   node3:
@@ -67,10 +138,20 @@ services:
     environment:
       - TS_USERSPACE=false
       - TS_AUTHKEY=${TS_AUTHKEY_LATE:-}
-      - TS_EXTRA_ARGS=--login-server=http://server:8080
+      - SSL_CERT_DIR=/etc/ssl/certs:/server-ca
+      - TS_EXTRA_ARGS=--login-server=https://server:8080
     volumes: []
 
 volumes:
   headscale:
   node1:
   node2:
+  pebble-ca:
+
+# self-signed certificate for `server` and `acme`, made by test/run.sh. Content, not
+# files, so no host folder has to be shared with the Docker VM.
+configs:
+  server-cert:
+    content: ${SERVER_CERT:-}
+  server-key:
+    content: ${SERVER_KEY:-}

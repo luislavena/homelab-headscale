@@ -84,6 +84,26 @@ check_mesh() {
 	done
 }
 
+# check_cert: node1 gets a certificate from Pebble and serves HTTPS that
+# node2 trusts with Pebble's issuing root only
+check_cert() {
+	fqdn=node1.tn.example.test
+	docker compose exec -T node1 tailscale cert \
+		--cert-file /tmp/node1.crt --key-file /tmp/node1.key "$fqdn" >/dev/null 2>&1 ||
+		fail "tailscale cert $fqdn"
+	docker compose exec -T node1 tailscale serve --bg text:ok >/dev/null ||
+		fail "tailscale serve on node1"
+	ip=$(docker compose exec -T node1 tailscale ip -4)
+	docker compose exec -T node2 sh -c 'command -v curl >/dev/null || apk add -q curl'
+	docker compose exec -T node2 sh -c \
+		'curl -sf --cacert /pebble-ca/pebble.minica.pem https://pebble:15000/roots/0 >/tmp/root.pem' ||
+		fail "fetch Pebble root"
+	out=$(docker compose exec -T node2 curl -sf --cacert /tmp/root.pem \
+		--resolve "$fqdn:443:$ip" "https://$fqdn") || fail "https $fqdn from node2"
+	[ "$out" = ok ] || fail "https $fqdn returned '$out'"
+	log "node1: tailscale cert and HTTPS serve OK"
+}
+
 # snapshot <file>: values that must survive an upgrade. 0.30 renamed the
 # JSON keys and made IDs strings, so compare names, keys and IPs only.
 snapshot() {
@@ -100,6 +120,14 @@ snapshot() {
 trap cleanup EXIT
 cleanup
 TMP=$(mktemp -d)
+
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+	-days 1 -subj /CN=server -addext subjectAltName=DNS:server,DNS:acme \
+	-keyout "$TMP/key.pem" -out "$TMP/cert.pem" 2>/dev/null ||
+	fail "could not create server certificate"
+SERVER_CERT=$(cat "$TMP/cert.pem")
+SERVER_KEY=$(cat "$TMP/key.pem")
+export SERVER_CERT SERVER_KEY
 
 log "Building image from working tree"
 docker build -q -t headscale-test:current "$ROOT" >/dev/null
@@ -125,9 +153,8 @@ if [ -n "$FROM_REF" ]; then
 	SERVER_IMAGE=headscale-test:current
 	start_server
 
-	# Tailscale only dials TLS on 443 after a failed control connection,
-	# so these plain HTTP clients never reconnect alone. A restart keeps
-	# their state, so they must come back without a new login.
+	# A restart keeps their state, so they must come back without a new
+	# login.
 	docker compose restart node1 node2 >/dev/null 2>&1
 	wait_for "node1 and node2 online after upgrade" nodes_online 2
 	check_mesh
@@ -135,6 +162,9 @@ if [ -n "$FROM_REF" ]; then
 	diff "$TMP/before" "$TMP/after" || fail "users or nodes changed after upgrade"
 	log "Users and nodes unchanged after upgrade"
 fi
+
+# only the working tree build: 0.29 has no node certificates
+check_cert
 
 log "Joining node3 with a new ephemeral key"
 TS_AUTHKEY_LATE=$(key --ephemeral)
