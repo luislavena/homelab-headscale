@@ -47,7 +47,7 @@ policy:
 
 dns:
   magic_dns: true
-  base_domain: $HEADSCALE_BASE_DOMAIN
+  base_domain: $HS_BASE_DOMAIN
   nameservers:
     global:
       # Cloudflare DNS

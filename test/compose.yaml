@@ -12,7 +12,10 @@ services:
       - HEADSCALE_SERVER_URL=https://server:8080
       - HEADSCALE_TLS_CERT_PATH=/etc/headscale/tls/cert.pem
       - HEADSCALE_TLS_KEY_PATH=/etc/headscale/tls/key.pem
+      # Old name for the main image, new name for the working tree; the
+      # entrypoint prefers HS_BASE_DOMAIN and removes the old name
       - HEADSCALE_BASE_DOMAIN=tn.example.test
+      - HS_BASE_DOMAIN=tn.example.test
       - REPLICA1_BUCKET=replica1
       - REPLICA1_ENDPOINT=http://minio:9000
       - REPLICA1_REGION=auto
