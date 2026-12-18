@@ -1,0 +1,4 @@
+$TTL 60
+@	IN	SOA	ns.tn.example.test. admin.tn.example.test. 1 60 60 600 60
+@	IN	NS	ns.tn.example.test.
+ns	IN	A	127.0.0.1

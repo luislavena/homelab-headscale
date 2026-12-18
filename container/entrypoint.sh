@@ -25,6 +25,28 @@ export DB_FILE
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
+# Headscale reads every HEADSCALE_* variable as a setting and warns about
+# unknown ones, so the variables for this script use the HS_ prefix. The
+# old names still work for now.
+use_deprecated_variable() {
+	local new_name=$1
+	local old_name=$2
+	local new_value old_value
+
+	eval "new_value=\${$new_name}"
+	eval "old_value=\${$old_name}"
+
+	if [ -z "$new_value" ] && [ -n "$old_value" ]; then
+		echo "WARN: '$old_name' is deprecated, use '$new_name' instead." >&2
+		eval "export $new_name=\"\$old_value\""
+	fi
+
+	unset "$old_name"
+}
+
+use_deprecated_variable HS_BASE_DOMAIN HEADSCALE_BASE_DOMAIN
+use_deprecated_variable HS_NOISE_PRIVATE_KEY HEADSCALE_NOISE_PRIVATE_KEY
+
 check_config_files() {
 	local headscale_config_path=/etc/headscale/config.yaml
 	local headscale_noise_private_key_path=/app/data/noise_private.key
@@ -37,8 +59,8 @@ check_config_files() {
 		abort_config=1
 	fi
 
-	if [ -z "$HEADSCALE_BASE_DOMAIN" ]; then
-		echo "ERROR: Required environment variable 'HEADSCALE_BASE_DOMAIN' is missing." >&2
+	if [ -z "$HS_BASE_DOMAIN" ]; then
+		echo "ERROR: Required environment variable 'HS_BASE_DOMAIN' is missing." >&2
 		abort_config=1
 	fi
 
@@ -52,8 +74,8 @@ check_config_files() {
 			config_updated=1
 		fi
 
-		if grep -q '\$HEADSCALE_BASE_DOMAIN' $headscale_config_path; then
-			sed -i "s@\$HEADSCALE_BASE_DOMAIN@$HEADSCALE_BASE_DOMAIN@" $headscale_config_path
+		if grep -q '\$HS_BASE_DOMAIN' $headscale_config_path; then
+			sed -i "s@\$HS_BASE_DOMAIN@$HS_BASE_DOMAIN@" $headscale_config_path
 			config_updated=1
 		fi
 
@@ -67,8 +89,8 @@ check_config_files() {
 	fi
 
 	if [ ! -f $headscale_noise_private_key_path ]; then
-		if [ ! -z "$HEADSCALE_NOISE_PRIVATE_KEY" ]; then
-			echo -n "$HEADSCALE_NOISE_PRIVATE_KEY" > $headscale_noise_private_key_path
+		if [ ! -z "$HS_NOISE_PRIVATE_KEY" ]; then
+			echo -n "$HS_NOISE_PRIVATE_KEY" > $headscale_noise_private_key_path
 		fi
 	fi
 }

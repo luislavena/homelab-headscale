@@ -60,18 +60,18 @@ RUN --mount=type=cache,target=/var/cache/apk \
     cd /tmp; \
     # Headscale
     { \
-        export HEADSCALE_VERSION=0.29.8; \
+        export HEADSCALE_VERSION=0.30.0-alpha.1; \
         case "$(arch)" in \
         x86_64) \
             export \
                 HEADSCALE_ARCH=amd64 \
-                HEADSCALE_SHA256=4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b \
+                HEADSCALE_SHA256=a4ec197f40f6ee4320be501c07a3395077da98abe175328cc46eaa6c1d3566fe \
             ; \
             ;; \
         aarch64) \
             export \
                 HEADSCALE_ARCH=arm64 \
-                HEADSCALE_SHA256=0b02e6f23e0fc3cbe679f9fd3abf9933f6c579e1cb7fca94e2d921d15948b755 \
+                HEADSCALE_SHA256=1c44c30c8fbbe334dbd7fcbe8f538cc5ecaff9d6a5484e10b850b94f6c1d9d1a \
             ; \
             ;; \
         esac; \
