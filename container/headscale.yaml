@@ -13,11 +13,10 @@ prefixes:
 derp:
   urls:
     - https://controlplane.tailscale.com/derpmap/default
-  auto_update_enabled: true
-  update_frequency: 24h
+  refresh_interval: 24h
 
 # Disables the automatic check for headscale updates on startup
-disable_check_updates: true
+check_updates: false
 
 node:
   # Remove ephemeral nodes after being inactive
