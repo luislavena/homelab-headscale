@@ -1,0 +1,3 @@
+kind: changed
+body: Upgrade to Headscale 0.29.9, fixing vulnerabilities in Go and its dependencies
+time: 2026-12-22T23:24:36.756202+01:00
