@@ -78,7 +78,7 @@ With the domain name and the S3 configuration, you can copy the template
 $ cp docs/fly/secrets.template.env secrets.env
 ```
 
-Make sure you update `HEADSCALE_SERVER_URL` and `HEADSCALE_BASE_DOMAIN` to
+Make sure you update `HEADSCALE_SERVER_URL` and `HS_BASE_DOMAIN` to
 point to the Headscale server URL and the domain you want to use.
 
 Do not forget to include the scheme (`https`) **and** the port (`443`) in the
@@ -86,7 +86,7 @@ server URL. Example:
 
 ```
 HEADSCALE_SERVER_URL=https://hs.example.com:443/
-HEADSCALE_BASE_DOMAIN=tn.example.com
+HS_BASE_DOMAIN=tn.example.com
 ```
 
 Now, you need to enter your S3 credentials, bucket and endpoint, necessary
@@ -142,11 +142,11 @@ $ cat /app/data/noise_private.key
 
 Copy those to your clipboard and terminate Fly's console.
 
-Locally, use `flyctl` to set `HEADSCALE_NOISE_PRIVATE_KEY` with the values
+Locally, use `flyctl` to set `HS_NOISE_PRIVATE_KEY` with the values
 obtained before, respectively.
 
 ```console
-$ flyctl secrets set HEADSCALE_NOISE_PRIVATE_KEY=privkey:def456...
+$ flyctl secrets set HS_NOISE_PRIVATE_KEY=privkey:def456...
 ```
 
 Note that applying these two variables will cause your application to restart,
